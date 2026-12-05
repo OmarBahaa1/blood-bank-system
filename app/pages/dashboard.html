@@ -3,6 +3,7 @@
 {% block title %}لوحة التحكم | {{ project_name }}{% endblock %}
 
 {% block content %}
+{% set can_call = session.get('role') in ['Admin', 'Bank_Staff'] %}
 <div class="page-head">
     <div>
         <h1 class="page-title">لوحة التحكم الرئيسية</h1>
@@ -67,10 +68,63 @@
     <div class="notice-body">
         <strong>تنبيه عجز في المخزون:</strong>
         {% for s in shortages %}
+            {% if can_call %}<span class="short-item">{% endif %}
             <span class="notice-chip">{{ m.bt(s.type_name) }} (عجز {{ s.balance | abs }} كيس)</span>
+            {% if can_call %}
+            <button type="button" class="call-link" data-bs-toggle="modal" data-bs-target="#callModal{{ loop.index }}"
+                    aria-haspopup="dialog" aria-label="اتصل بمتبرعي فصيلة &#x2066;{{ s.type_name }}&#x2069; ({{ eligible_counts.get(s.type_name, 0) }} مؤهل)">اتصل بالمتبرعين ({{ eligible_counts.get(s.type_name, 0) }})</button>
+            </span>
+            {% endif %}
         {% endfor %}
     </div>
 </div>
+
+{% if can_call %}
+{# قوائم الاتصال من v_eligible_donors (أقصى 10 لكل فصيلة) في نوافذ مغلقة افتراضياً؛ لا تظهر لـ Lab_Tech #}
+{% for s in shortages %}
+{% set call_list = donors_to_call.get(s.type_name, []) %}
+{% set n_eligible = eligible_counts.get(s.type_name, 0) %}
+<div class="modal fade calm-modal" id="callModal{{ loop.index }}" tabindex="-1" aria-labelledby="callTitle{{ loop.index }}" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title" id="callTitle{{ loop.index }}">متبرعون مؤهلون للاتصال · {{ m.bt(s.type_name) }}</h2>
+                    <p class="calm-sub" lang="en">Eligible donors to call</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <div class="modal-body">
+                {% if call_list %}
+                <ul class="calm-list">
+                    {% for d in call_list %}
+                    <li>
+                        <span class="calm-main">{{ d.full_name }}</span>
+                        {% if d.phone %}
+                        <a class="calm-phone ltr-iso" href="tel:{{ d.phone }}">{{ d.phone }}</a>
+                        {% else %}
+                        <span class="calm-meta">بدون رقم</span>
+                        {% endif %}
+                        <span class="calm-meta">
+                            {% if d.last_donation_date %}آخر تبرع <span class="ltr-iso">{{ d.last_donation_date }}</span>{% else %}لم يتبرع من قبل{% endif %}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% if n_eligible > call_list | length %}
+                <p class="calm-foot">معروض {{ call_list | length }} من {{ n_eligible }} ·
+                    <a href="{{ url_for('donors') }}">صفحة المتبرعين</a></p>
+                {% endif %}
+                {% else %}
+                <p class="calm-empty">لا يوجد متبرعون مؤهلون لهذه الفصيلة حالياً.
+                    <span lang="en">No eligible donors for this blood type right now.</span></p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
 {% endif %}
 
 {% if expiring_soon %}

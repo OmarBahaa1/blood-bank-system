@@ -87,7 +87,17 @@
                     <td>{{ m.drop_badge(req.type_name) }}</td>
                     <td><span class="qty">{{ req.units_needed }} <small>كيس</small></span></td>
                     <td class="num-good">{{ req.units_fulfilled }}</td>
-                    <td class="num-bad">{{ req.units_missing }}</td>
+                    <td class="num-bad">
+                        {{ req.units_missing }}
+                        {% set alts = alternatives.get(req.request_id) %}
+                        {% if alts is not none %}
+                        {% set n_alts = alts | rejectattr('is_exact_match') | selectattr('units_available', 'gt', 0) | list | length %}
+                        <button type="button" class="alt-chip" data-bs-toggle="modal" data-bs-target="#altModal{{ req.request_id }}"
+                                aria-haspopup="dialog" aria-label="بدائل متوافقة للطلب رقم {{ req.request_id }}: {{ n_alts }} فصيلة متاحة">
+                            بدائل <span class="alt-chip-n">{{ n_alts }}</span>
+                        </button>
+                        {% endif %}
+                    </td>
                     <td>
                         {% if req.urgency == 'Urgent' %}
                             <span class="status-pill st-rejected badge-urgent">عاجل</span>
@@ -163,6 +173,52 @@
         </table>
     </div>
 </section>
+
+{# نوافذ البدائل: مغلقة افتراضياً، واحدة لكل طلب لا يكفيه مخزون نفس الفصيلة.
+   البيانات نفسها المحسوبة في السيرفر (sp_suggest_alternatives) — بدون طلبات إضافية. #}
+{% for req in open_requests %}
+{% set alts = alternatives.get(req.request_id) %}
+{% if alts is not none %}
+{% set others = alts | rejectattr('is_exact_match') | selectattr('units_available', 'gt', 0) | list %}
+<div class="modal fade calm-modal" id="altModal{{ req.request_id }}" tabindex="-1" aria-labelledby="altTitle{{ req.request_id }}" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title" id="altTitle{{ req.request_id }}">بدائل متوافقة</h2>
+                    <p class="calm-sub">طلب #{{ req.request_id }} · {{ req.hospital_name }}</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <div class="modal-body">
+                <p class="calm-note">
+                    المتاح من {{ m.bt(req.type_name) }}: {{ stock_by_type.get(req.type_name, 0) }} ·
+                    المتبقي للطلب: {{ req.units_missing }}
+                </p>
+                {% if others %}
+                <ul class="calm-list">
+                    {% for a in others %}
+                    <li>
+                        <span class="calm-main">{{ m.bt(a.type_name) }}</span>
+                        <span class="calm-num">{{ a.units_available }} كيس</span>
+                        {% if a.nearest_expiry %}
+                        <span class="calm-meta">ينتهي <span class="ltr-iso">{{ a.nearest_expiry }}</span></span>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                <p class="calm-foot">اقتراحات استرشادية حسب جدول التوافق، والقرار النهائي للصرف للفريق الطبي.<br>
+                    <span lang="en" dir="ltr">Guidance only, based on the compatibility table. Final issuing decisions belong to the medical team.</span></p>
+                {% else %}
+                <p class="calm-empty">لا توجد فصائل بديلة متاحة حالياً.
+                    <span lang="en">No compatible alternatives in stock.</span></p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
 
 <!-- نافذة إضافة طلب مستشفى -->
 <div class="modal fade" id="newRequestModal" tabindex="-1" aria-labelledby="newRequestTitle" aria-hidden="true">

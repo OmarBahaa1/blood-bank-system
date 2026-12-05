@@ -1449,6 +1449,91 @@ b, strong, th, h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, .badge, .bt
 @media (max-width: 575.98px) { .panel-body { padding: 0.9rem; } }
 
 /* ==========================================================
+   الجولة 5 — بدائل الفصائل وقائمة الاتصال: زر صغير + نافذة هادئة
+   ========================================================== */
+.ltr-iso { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+
+
+.alt-chip,
+.call-link {
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--crimson-700);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+/* الشارة بجانب رقم "المتبقي" في نفس السطر، فلا يتغير ارتفاع الصف */
+.alt-chip {
+    display: inline-flex;
+    vertical-align: middle;
+    margin-inline-start: 0.6rem;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--r-pill);
+    background: var(--crimson-50);
+}
+.alt-chip:hover { background: #f8e3e3; }
+.alt-chip-n {
+    min-width: 1.15rem;
+    padding: 0 0.3rem;
+    border-radius: var(--r-pill);
+    background: #fff;
+    font-size: 0.7rem;
+    line-height: 1.15rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+/* الفصيلة ورابط الاتصال الخاص بها لا ينفصلان عند التفاف السطر */
+.short-item { display: inline-flex; align-items: center; gap: 0.15rem; white-space: nowrap; margin-inline-end: 0.5rem; }
+.call-link {
+    padding: 0.1rem 0.2rem;
+    text-decoration: underline;
+    text-decoration-color: rgba(154, 18, 25, 0.35);
+    text-underline-offset: 3px;
+}
+.call-link:hover { text-decoration-color: currentColor; }
+.alt-chip:focus-visible,
+.call-link:focus-visible,
+.calm-phone:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-pill); }
+
+/* نافذة هادئة: بدون تدرج أو ظل ثقيل */
+.calm-modal .modal-dialog { max-width: 420px; }
+.calm-modal .modal-content { background: var(--surface); box-shadow: 0 12px 32px rgba(34, 24, 26, 0.12); }
+.calm-modal .modal-header { background: var(--surface); border-bottom: 0; padding: 1.25rem 1.5rem 0.25rem; align-items: flex-start; }
+.calm-modal .modal-title { font-size: 1rem; font-weight: 500; }
+.calm-modal .modal-body { padding: 0.75rem 1.5rem 1.5rem; }
+.calm-sub { margin: 0.15rem 0 0; font-size: 0.78rem; color: var(--muted); }
+.calm-note { margin: 0 0 1rem; font-size: 0.82rem; color: var(--muted); }
+.calm-list { list-style: none; margin: 0; padding: 0; }
+.calm-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 1rem;
+    padding: 0.7rem 0;
+    border-top: 1px solid #f3ece9;
+    font-size: 0.88rem;
+}
+.calm-list li:first-child { border-top: 0; }
+.calm-main { flex: 1 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.calm-num { font-variant-numeric: tabular-nums; }
+.calm-meta { font-size: 0.76rem; color: var(--muted); }
+.calm-phone { color: var(--crimson-700); text-decoration: none; font-variant-numeric: tabular-nums; }
+.calm-phone:hover { text-decoration: underline; }
+.calm-foot { margin: 1rem 0 0; font-size: 0.76rem; color: var(--muted); }
+.calm-foot a { color: var(--crimson-700); }
+.calm-empty { margin: 0.5rem 0 0; font-size: 0.88rem; color: var(--ink-soft); line-height: 1.7; }
+.calm-empty [lang="en"] { display: block; font-size: 0.76rem; color: var(--muted); }
+@media (max-width: 575.98px) {
+    .calm-modal .modal-header { padding: 1.1rem 1.15rem 0.25rem; }
+    .calm-modal .modal-body { padding: 0.75rem 1.15rem 1.25rem; }
+    .calm-list li { padding: 0.8rem 0; } /* لمسة أوسع للإصبع */
+}
+
+/* ==========================================================
    الحركة المخففة
    ========================================================== */
 @media (prefers-reduced-motion: reduce) {

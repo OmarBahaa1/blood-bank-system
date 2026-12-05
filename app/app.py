@@ -4,7 +4,7 @@ from functools import wraps
 import bcrypt
 import mysql.connector
 from dotenv import load_dotenv
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 from db import get_connection
 
 load_dotenv()
@@ -66,6 +66,20 @@ def role_required(*allowed_roles):
             return f(*args, **kwargs)
         return decorated
     return decorator
+
+
+def fetch_alternatives(cursor, request_id):
+    """يستدعي sp_suggest_alternatives(request_id) ويرجّع صفوفه كقواميس.
+    الأعمدة كما في database/04_procedures.sql:
+    type_name, is_exact_match, units_available, nearest_expiry
+    (نفس الفصيلة أولاً، O- في الآخر، ثم الأكثر رصيداً).
+    يحتاج cursor عادي (مش dictionary) لأن stored_results بترجع صفوف tuple."""
+    cursor.callproc("sp_suggest_alternatives", [request_id])
+    rows = []
+    for res in cursor.stored_results():
+        cols = res.column_names
+        rows.extend(dict(zip(cols, row)) for row in res.fetchall())
+    return rows
 
 
 # ==========================================
@@ -134,6 +148,27 @@ def dashboard():
     cursor.execute("SELECT COUNT(*) AS cnt FROM Blood_Units WHERE status = 'Quarantine'")
     quarantine_count = cursor.fetchone()["cnt"]
 
+    # قائمة الاتصال بالمتبرعين المؤهلين لكل فصيلة بها عجز (أقصى 10 لكل فصيلة).
+    # للموظفين فقط (نفس صلاحية صفحة المتبرعين) لأنها تحتوي أرقام هواتف.
+    donors_to_call = {}
+    eligible_counts = {}
+    if shortages and session.get("role") in ("Admin", "Bank_Staff"):
+        cursor.execute("SELECT type_name, COUNT(*) AS cnt FROM v_eligible_donors GROUP BY type_name")
+        eligible_counts = {row["type_name"]: row["cnt"] for row in cursor.fetchall()}
+        for s in shortages:
+            # الأطول راحة منذ آخر تبرع أولاً، ثم من لم يتبرع من قبل
+            cursor.execute(
+                """
+                SELECT full_name, phone, last_donation_date
+                  FROM v_eligible_donors
+                 WHERE type_name = %s
+                 ORDER BY last_donation_date IS NULL, last_donation_date ASC, full_name ASC
+                 LIMIT 10
+                """,
+                (s["type_name"],),
+            )
+            donors_to_call[s["type_name"]] = cursor.fetchall()
+
     cursor.close()
     conn.close()
 
@@ -147,6 +182,8 @@ def dashboard():
         open_requests=open_requests,
         quarantine_count=quarantine_count,
         total_available=total_available,
+        donors_to_call=donors_to_call,
+        eligible_counts=eligible_counts,
     )
 
 
@@ -409,8 +446,22 @@ def requests_page():
     cursor.execute("SELECT * FROM Blood_Types ORDER BY blood_type_id")
     blood_types = cursor.fetchall()
 
+    cursor.execute("SELECT type_name, units_available FROM v_stock_by_type")
+    stock_by_type = {row["type_name"]: row["units_available"] for row in cursor.fetchall()}
     cursor.close()
-    conn.close()
+
+    # الطلبات التي لا يكفيها مخزون نفس الفصيلة: نعرض لها البدائل المتوافقة
+    alternatives = {}
+    proc_cursor = conn.cursor()
+    try:
+        for req in open_requests:
+            if stock_by_type.get(req["type_name"], 0) < req["units_missing"]:
+                alternatives[req["request_id"]] = fetch_alternatives(proc_cursor, req["request_id"])
+    except mysql.connector.Error as err:
+        flash(translate_db_error(err), "warning")
+    finally:
+        proc_cursor.close()
+        conn.close()
 
     return render_template(
         "requests.html",
@@ -418,7 +469,38 @@ def requests_page():
         fulfilled_requests=fulfilled_requests,
         hospitals=hospitals,
         blood_types=blood_types,
+        stock_by_type=stock_by_type,
+        alternatives=alternatives,
     )
+
+
+@app.route("/requests/<int:request_id>/alternatives")
+@role_required("Admin", "Bank_Staff")
+def request_alternatives(request_id):
+    """نفس بيانات صندوق البدائل في صفحة الطلبات بصيغة JSON."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        rows = fetch_alternatives(cursor, request_id)
+    except mysql.connector.Error as err:
+        status = 404 if "ERR_REQUEST_NOT_FOUND" in str(err) else 500
+        return jsonify({"error": translate_db_error(err)}), status
+    finally:
+        cursor.close()
+        conn.close()
+
+    return jsonify({
+        "request_id": request_id,
+        "alternatives": [
+            {
+                "type_name": r["type_name"],
+                "is_exact_match": bool(r["is_exact_match"]),
+                "units_available": int(r["units_available"]),
+                "nearest_expiry": r["nearest_expiry"].isoformat() if r["nearest_expiry"] else None,
+            }
+            for r in rows
+        ],
+    })
 
 
 @app.route("/requests/add", methods=["POST"])
