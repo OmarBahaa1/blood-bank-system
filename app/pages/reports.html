@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}التقارير | {{ project_name }}{% endblock %}
+{% block body_class %}page-reports{% endblock %}
+
+{% block content %}
+{# رأس يظهر في الطباعة فقط #}
+<div class="print-head">
+    <strong>{{ project_name }}</strong>
+    <span>تقارير بنك الدم · الفترة <span class="ltr-iso">{{ date_from }}</span> ← <span class="ltr-iso">{{ date_to }}</span></span>
+    <span>تاريخ الطباعة: <span class="ltr-iso" id="printDate">{{ today }}</span></span>
+</div>
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">التقارير</h1>
+        <p class="page-subtitle">أرقام مجمّعة للفترة المختارة · <span lang="en">Aggregated reports</span></p>
+    </div>
+    <div class="page-actions no-print">
+        <button type="button" class="btn btn-outline-danger d-inline-flex align-items-center gap-2" onclick="window.print()">
+            <i data-lucide="printer" class="icon-sm"></i> طباعة / حفظ <span lang="en">PDF</span>
+        </button>
+    </div>
+</div>
+
+<!-- فلتر الفترة (GET حتى يمكن مشاركة الرابط) -->
+<form class="panel report-filter no-print" method="get" action="{{ url_for('reports') }}">
+    <div class="report-filter-row">
+        <div class="filter-field">
+            <label class="form-label" for="rFrom">من تاريخ</label>
+            <input type="date" id="rFrom" name="from" class="form-control form-control-sm" value="{{ date_from }}" max="{{ today }}" required>
+        </div>
+        <div class="filter-field">
+            <label class="form-label" for="rTo">إلى تاريخ</label>
+            <input type="date" id="rTo" name="to" class="form-control form-control-sm" value="{{ date_to }}" max="{{ today }}" required>
+        </div>
+        <div class="filter-field">
+            <label class="form-label" for="rPeriod">تجميع التبرعات</label>
+            <select id="rPeriod" name="period" class="form-select form-select-sm">
+                <option value="day" {% if period == 'day' %}selected{% endif %}>يومي</option>
+                <option value="week" {% if period == 'week' %}selected{% endif %}>أسبوعي</option>
+                <option value="month" {% if period == 'month' %}selected{% endif %}>شهري</option>
+            </select>
+        </div>
+        <div class="filter-field">
+            <label class="form-label" for="rHospital">مستشفى (لتقرير الطلبات)</label>
+            <select id="rHospital" name="hospital_id" class="form-select form-select-sm">
+                <option value="">كل المستشفيات</option>
+                {% for h in hospitals %}
+                <option value="{{ h.hospital_id }}" {% if h.hospital_id == hospital_id %}selected{% endif %}>{{ h.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="report-filter-actions">
+            <button type="submit" class="btn btn-brand btn-sm d-inline-flex align-items-center gap-2">
+                <i data-lucide="filter" class="icon-sm"></i> عرض
+            </button>
+            <a href="{{ url_for('reports') }}" class="btn btn-sm btn-outline-secondary">إعادة ضبط</a>
+        </div>
+    </div>
+</form>
+
+{% macro empty(msg_ar, msg_en) -%}
+<div class="report-empty">
+    <img src="{{ url_for('static', filename='drop.svg') }}" alt="" aria-hidden="true">
+    <p class="calm-empty">{{ msg_ar }} <span lang="en">{{ msg_en }}</span></p>
+</div>
+{%- endmacro %}
+
+{% macro pct(v) -%}{% if v is not none %}<span class="ltr-iso">{{ v }}%</span>{% else %}<span class="text-muted">—</span>{% endif %}{%- endmacro %}
+
+<!-- 1) التبرعات -->
+<section class="panel report-card" aria-labelledby="repDonations">
+    <div class="panel-head">
+        <span class="panel-icon"><i data-lucide="droplet"></i></span>
+        <div class="panel-titles">
+            <h2 class="panel-title" id="repDonations">التبرعات حسب الفترة</h2>
+            <p class="panel-sub" lang="en">Donations · {{ {'day': 'daily', 'week': 'weekly', 'month': 'monthly'}[period] }}</p>
+        </div>
+    </div>
+    {% if donations %}
+    <div class="panel-body report-chart-wrap">
+        <div id="donationsChart" dir="ltr"></div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-soft align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>{{ {'day': 'اليوم', 'week': 'بداية الأسبوع', 'month': 'الشهر'}[period] }}</th>
+                    <th>أكياس مسحوبة</th>
+                    <th>الحجم الكلي (مل)</th>
+                    <th>مرفوض معملياً</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in donations %}
+                <tr>
+                    <td><span class="ltr-iso">{{ r.period_label }}</span></td>
+                    <td class="cell-strong">{{ r.units_collected }}</td>
+                    <td>{{ r.total_volume_ml or 0 }}</td>
+                    <td>{% if r.units_rejected %}<span class="num-bad">{{ r.units_rejected }}</span>{% else %}0{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    {{ empty('لا توجد تبرعات في هذه الفترة.', 'No donations in this period.') }}
+    {% endif %}
+</section>
+
+<!-- 2) الطلبات -->
+<section class="panel report-card" aria-labelledby="repRequests">
+    <div class="panel-head">
+        <span class="panel-icon"><i data-lucide="ambulance"></i></span>
+        <div class="panel-titles">
+            <h2 class="panel-title" id="repRequests">طلبات المستشفيات حسب الفصيلة</h2>
+            <p class="panel-sub"><span lang="en">Requests by blood type</span>
+                {% if hospital_id %}· {% for h in hospitals if h.hospital_id == hospital_id %}{{ h.name }}{% endfor %}{% else %}· كل المستشفيات{% endif %}</p>
+        </div>
+        {% if requests_summary.count %}<span class="panel-count">{{ requests_summary.count }}</span>{% endif %}
+    </div>
+    {% if requests_by_type %}
+    {% set sc = requests_summary.status_counts %}
+    <ul class="report-facts">
+        <li><span>المطلوب</span><strong>{{ requests_summary.units_needed }} كيس</strong></li>
+        <li><span>المُسلَّم</span><strong>{{ requests_summary.units_fulfilled }} كيس</strong></li>
+        <li><span>نسبة التلبية</span><strong>{{ pct(requests_summary.fulfillment_pct) }}</strong></li>
+        <li><span>مكتمل · جزئي · انتظار</span><strong><span class="ltr-iso">{{ sc.Fulfilled }} · {{ sc.Partial }} · {{ sc.Pending }}</span></strong></li>
+    </ul>
+    <div class="table-responsive">
+        <table class="table table-soft align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الفصيلة</th>
+                    <th>عدد الطلبات</th>
+                    <th>منها عاجل</th>
+                    <th>المطلوب</th>
+                    <th>المُسلَّم</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in requests_by_type %}
+                <tr>
+                    <td>{{ m.drop_badge(t.type_name, 'db-sm') }}</td>
+                    <td class="cell-strong">{{ t.requests_count }}</td>
+                    <td>{{ t.urgent_count }}</td>
+                    <td>{{ t.units_needed }}</td>
+                    <td class="num-good">{{ t.units_fulfilled }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    {{ empty('لا توجد طلبات في هذه الفترة.', 'No requests in this period.') }}
+    {% endif %}
+</section>
+
+<!-- 3) استهلاك المستشفيات -->
+<section class="panel report-card" aria-labelledby="repConsumption">
+    <div class="panel-head">
+        <span class="panel-icon"><i data-lucide="hospital"></i></span>
+        <div class="panel-titles">
+            <h2 class="panel-title" id="repConsumption">استهلاك المستشفيات ونسبة التلبية</h2>
+            <p class="panel-sub" lang="en">Hospital consumption</p>
+        </div>
+    </div>
+    {% set active = consumption | selectattr('requests_count') | list %}
+    {% if active %}
+    <div class="table-responsive">
+        <table class="table table-soft align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>المستشفى</th>
+                    <th>المدينة</th>
+                    <th>الطلبات</th>
+                    <th>المطلوب</th>
+                    <th>المُستلَم</th>
+                    <th>نسبة التلبية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in active %}
+                <tr>
+                    <td class="cell-strong">{{ h.name }}</td>
+                    <td>{{ h.city }}</td>
+                    <td>{{ h.requests_count }}</td>
+                    <td>{{ h.units_requested }}</td>
+                    <td class="num-good">{{ h.units_received }}</td>
+                    <td>{{ pct(h.fulfillment_pct) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if consumption | length > active | length %}
+    <p class="calm-foot report-note">{{ consumption | length - active | length }} مستشفى بدون طلبات في هذه الفترة.</p>
+    {% endif %}
+    {% else %}
+    {{ empty('لا يوجد استهلاك مسجل في هذه الفترة.', 'No hospital consumption in this period.') }}
+    {% endif %}
+</section>
+
+<div class="row g-4">
+    <!-- 4) الهدر -->
+    <div class="col-lg-6">
+        <section class="panel report-card h-100" aria-labelledby="repWastage">
+            <div class="panel-head">
+                <span class="panel-icon"><i data-lucide="hourglass"></i></span>
+                <div class="panel-titles">
+                    <h2 class="panel-title" id="repWastage">الهدر (أكياس منتهية الصلاحية)</h2>
+                    <p class="panel-sub" lang="en">Wastage by month</p>
+                </div>
+            </div>
+            {% if wastage %}
+            <div class="table-responsive">
+                <table class="table table-soft align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>الشهر</th>
+                            <th>المسحوب</th>
+                            <th>المنتهي</th>
+                            <th>نسبة الهدر</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for w in wastage %}
+                        <tr>
+                            <td><span class="ltr-iso">{{ w.month }}</span></td>
+                            <td>{{ w.units_collected }}</td>
+                            <td>{% if w.units_expired %}<span class="num-bad">{{ w.units_expired }}</span>{% else %}0{% endif %}</td>
+                            <td>{{ pct(w.wastage_pct) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            {{ empty('لا توجد أكياس في هذه الفترة.', 'No units collected in this period.') }}
+            {% endif %}
+        </section>
+    </div>
+
+    <!-- 5) الرفض المعملي -->
+    <div class="col-lg-6">
+        <section class="panel report-card h-100" aria-labelledby="repRejections">
+            <div class="panel-head">
+                <span class="panel-icon"><i data-lucide="microscope"></i></span>
+                <div class="panel-titles">
+                    <h2 class="panel-title" id="repRejections">نتائج الفحص المعملي</h2>
+                    <p class="panel-sub" lang="en">Lab rejections by virus</p>
+                </div>
+            </div>
+            {% if rejections %}
+            <ul class="report-facts">
+                <li><span>أكياس مفحوصة</span><strong>{{ rejections.units_tested }}</strong></li>
+                <li><span>مرفوضة</span><strong>{{ rejections.units_rejected }}</strong></li>
+                <li><span>نسبة الرفض</span><strong>{{ pct(rejections.rejection_pct) }}</strong></li>
+            </ul>
+            <div class="table-responsive">
+                <table class="table table-soft align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>الفحص</th>
+                            <th>نتائج إيجابية</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for label, value in [('HIV', rejections.hiv_positive), ('HBV', rejections.hbv_positive),
+                                                ('HCV', rejections.hcv_positive), ('Syphilis', rejections.syphilis_positive)] %}
+                        <tr>
+                            <td lang="en">{{ label }}</td>
+                            <td>{% if value %}<span class="num-bad">{{ value }}</span>{% else %}0{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            {{ empty('لا توجد فحوصات معتمدة في هذه الفترة.', 'No completed lab tests in this period.') }}
+            {% endif %}
+        </section>
+    </div>
+</div>
+
+<p class="calm-foot report-note-end">التقارير تعرض أرقاماً مجمّعة فقط، بدون أي بيانات شخصية للمتبرعين.
+    <span lang="en">Aggregates only — no donor personal data.</span></p>
+{% endblock %}
+
+{% block scripts %}
+{% if donations %}
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+<script>
+    (function () {
+        const chartData = {{ donations_chart | tojson }};
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        new ApexCharts(document.querySelector('#donationsChart'), {
+            chart: {
+                type: 'bar', height: 220, toolbar: { show: false },
+                fontFamily: "'IBM Plex Sans Arabic', sans-serif", foreColor: '#6c5f61',
+                animations: { enabled: !reduceMotion, speed: 240 }
+            },
+            series: [{ name: 'أكياس مسحوبة', data: chartData.collected }],
+            xaxis: {
+                categories: chartData.labels, axisBorder: { show: false }, axisTicks: { show: false },
+                labels: { hideOverlappingLabels: true, style: { fontSize: '11px', colors: '#43373a' } }
+            },
+            yaxis: { min: 0, forceNiceScale: true, labels: { style: { fontSize: '11px' } } },
+            colors: ['#b5161e'],
+            plotOptions: { bar: { borderRadius: 6, borderRadiusApplication: 'end', columnWidth: '42%' } },
+            dataLabels: { enabled: false },
+            grid: { borderColor: '#ece2dc', strokeDashArray: 3, padding: { left: 6, right: 6 } },
+            tooltip: { style: { fontFamily: "'IBM Plex Sans Arabic', sans-serif" } },
+            responsive: [{ breakpoint: 576, options: { chart: { height: 200 }, plotOptions: { bar: { columnWidth: '60%' } } } }]
+        }).render();
+    })();
+</script>
+{% endif %}
+<script>
+    // تاريخ الطباعة الفعلي (وقت الضغط على طباعة)
+    window.addEventListener('beforeprint', function () {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        document.getElementById('printDate').textContent = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    });
+</script>
+{% endblock %}

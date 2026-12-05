@@ -591,5 +591,116 @@ def inventory():
     return render_template("inventory.html", units=units)
 
 
+# ==========================================
+# 7. التقارير (Reports) — أرقام مجمّعة فقط، بدون بيانات شخصية
+# ==========================================
+REPORT_PERIODS = ("day", "week", "month")
+
+
+def fetch_report(cursor, proc_name, params):
+    """يستدعي إجراء sp_report_* ويرجّع صفوفه كقواميس (نفس أسلوب fetch_alternatives)."""
+    cursor.callproc(proc_name, params)
+    rows = []
+    for res in cursor.stored_results():
+        cols = res.column_names
+        rows.extend(dict(zip(cols, row)) for row in res.fetchall())
+    return rows
+
+
+def parse_report_date(value, fallback):
+    try:
+        return date.fromisoformat(value) if value else fallback
+    except ValueError:
+        return fallback
+
+
+@app.route("/reports")
+@role_required("Admin", "Bank_Staff")
+def reports():
+    # الافتراضي: آخر 6 شهور (من أول الشهر قبل 5 شهور حتى اليوم)
+    today = date.today()
+    y, mo = today.year, today.month - 5
+    if mo <= 0:
+        y, mo = y - 1, mo + 12
+    date_from = parse_report_date(request.args.get("from"), date(y, mo, 1))
+    date_to = parse_report_date(request.args.get("to"), today)
+    if date_from > date_to:
+        date_from, date_to = date_to, date_from
+    period = request.args.get("period", "month")
+    if period not in REPORT_PERIODS:
+        period = "month"
+    hospital_id = request.args.get("hospital_id", type=int)
+
+    data = {"donations": [], "wastage": [], "requests": [], "consumption": [], "rejections": None}
+    hospitals = []
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    proc_cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT hospital_id, name FROM Hospitals ORDER BY name")
+        hospitals = cursor.fetchall()
+        if hospital_id not in {h["hospital_id"] for h in hospitals}:
+            hospital_id = None
+
+        data["donations"] = fetch_report(proc_cursor, "sp_report_donations", [date_from, date_to, period])
+        data["wastage"] = fetch_report(proc_cursor, "sp_report_wastage", [date_from, date_to])
+        data["requests"] = fetch_report(proc_cursor, "sp_report_requests", [date_from, date_to, hospital_id])
+        data["consumption"] = fetch_report(proc_cursor, "sp_report_hospital_consumption", [date_from, date_to])
+        rejections = fetch_report(proc_cursor, "sp_report_rejections", [date_from, date_to])
+        data["rejections"] = rejections[0] if rejections and rejections[0]["units_tested"] else None
+    except mysql.connector.Error as err:
+        flash(translate_db_error(err), "warning")
+    finally:
+        proc_cursor.close()
+        cursor.close()
+        conn.close()
+
+    # sp_report_requests يرجّع صفاً لكل طلب: نعرض ملخصاً مجمّعاً فقط (حسب الفصيلة + إجماليات)
+    by_type = {}
+    status_counts = {"Pending": 0, "Partial": 0, "Fulfilled": 0}
+    for r in data["requests"]:
+        t = by_type.setdefault(r["type_name"], {
+            "type_name": r["type_name"], "requests_count": 0, "urgent_count": 0,
+            "units_needed": 0, "units_fulfilled": 0,
+        })
+        t["requests_count"] += 1
+        t["urgent_count"] += 1 if r["urgency"] == "Urgent" else 0
+        t["units_needed"] += r["units_needed"]
+        t["units_fulfilled"] += r["units_fulfilled"]
+        status_counts[r["status"]] = status_counts.get(r["status"], 0) + 1
+    requests_by_type = sorted(by_type.values(), key=lambda t: t["units_needed"], reverse=True)
+    units_needed = sum(t["units_needed"] for t in requests_by_type)
+    units_fulfilled = sum(t["units_fulfilled"] for t in requests_by_type)
+    requests_summary = {
+        "count": len(data["requests"]),
+        "units_needed": units_needed,
+        "units_fulfilled": units_fulfilled,
+        "fulfillment_pct": round(100 * units_fulfilled / units_needed, 1) if units_needed else None,
+        "status_counts": status_counts,
+    }
+
+    donations_chart = {
+        "labels": [str(r["period_label"]) for r in data["donations"]],
+        "collected": [int(r["units_collected"] or 0) for r in data["donations"]],
+    }
+
+    return render_template(
+        "reports.html",
+        date_from=date_from.isoformat(),
+        date_to=date_to.isoformat(),
+        period=period,
+        hospital_id=hospital_id,
+        hospitals=hospitals,
+        donations=data["donations"],
+        donations_chart=donations_chart,
+        wastage=data["wastage"],
+        requests_by_type=requests_by_type,
+        requests_summary=requests_summary,
+        consumption=data["consumption"],
+        rejections=data["rejections"],
+    )
+
+
 if __name__ == "__main__":
     app.run(debug=True)

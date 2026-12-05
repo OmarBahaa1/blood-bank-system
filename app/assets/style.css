@@ -1547,3 +1547,99 @@ b, strong, th, h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, .badge, .bt
     .kpi:hover { transform: none; }
     .rise { animation: none !important; }
 } 
+
+/* ==========================================================
+   صفحة التقارير
+   ========================================================== */
+.print-head { display: none; }
+.report-filter { padding: 1rem 1.25rem; }
+.report-filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; }
+.report-filter .filter-field { min-width: 160px; flex: 1 1 160px; }
+.report-filter-actions { display: flex; gap: 0.5rem; }
+.report-chart-wrap { padding-bottom: 0.25rem; border-bottom: 1px solid var(--line); }
+#donationsChart { direction: ltr; min-height: 200px; }
+.report-facts {
+    list-style: none;
+    margin: 0;
+    padding: 0.9rem 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    border-bottom: 1px solid var(--line);
+}
+.report-facts li { display: flex; flex-direction: column; gap: 0.1rem; }
+.report-facts span { font-size: 0.76rem; color: var(--muted); }
+.report-facts strong { font-weight: 500; font-size: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.report-empty { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 2rem 1rem; text-align: center; }
+.report-empty img { width: 30px; height: 40px; opacity: 0.7; }
+.report-empty .calm-empty { margin: 0; }
+.report-note { margin: 0; padding: 0.75rem 1.25rem; border-top: 1px solid var(--line); }
+.report-note-end { margin-top: 1.5rem; }
+.report-note-end [lang="en"] { display: block; }
+@media (max-width: 575.98px) {
+    .report-filter { padding: 0.9rem; }
+    .report-filter .filter-field { flex: 1 1 100%; min-width: 0; }
+    .report-filter-actions { flex: 1 1 100%; }
+    .report-filter-actions .btn { flex: 1 1 auto; justify-content: center; }
+    .report-facts { padding: 0.8rem 0.9rem; gap: 0.5rem 1.25rem; }
+}
+
+/* ==========================================================
+   الطباعة / حفظ PDF
+   ========================================================== */
+@media print {
+    @page { size: A4; margin: 14mm 12mm; }
+    html, body {
+        background: #fff !important;
+        color: #000 !important;
+        font-family: var(--font-ar) !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .app-sidebar, .app-topbar, .app-footer, .skip-link, .alert,
+    .no-print, form, .btn, button { display: none !important; }
+    .app-shell, .app-content { display: block !important; }
+    .app-main { max-width: none !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+
+    .print-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+        padding-bottom: 0.5rem;
+        margin-bottom: 1rem;
+        border-bottom: 1px solid #000;
+        font-size: 9pt;
+    }
+    .print-head strong { font-size: 11pt; font-weight: 600; }
+
+    .page-head { margin-bottom: 0.75rem; }
+    .page-title, .panel-title, .page-subtitle, .panel-sub,
+    .report-facts span, .report-facts strong, .calm-foot, .calm-empty,
+    .table-soft thead th, .table-soft tbody td, .num-good, .num-bad { color: #000 !important; }
+
+    .panel, .report-card {
+        box-shadow: none !important;
+        border: 1px solid #999 !important;
+        border-radius: 6px !important;
+        background: #fff !important;
+        margin-bottom: 0.9rem !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .panel-head { padding: 0.5rem 0.75rem; border-bottom-color: #999; }
+    .panel-icon { display: none; }
+    .rise { animation: none !important; }
+
+    .table-responsive { overflow: visible !important; }
+    .table-soft { font-size: 9pt; }
+    .table-soft thead { display: table-header-group; }
+    .table-soft thead th, .table-soft tbody td { white-space: normal; padding: 0.35rem 0.6rem; border-color: #bbb !important; }
+    .table-soft tr { break-inside: avoid; page-break-inside: avoid; }
+    .drop-badge { background: none !important; width: auto !important; height: auto !important; padding: 0 !important; color: #000 !important; text-shadow: none !important; font-size: 9pt !important; }
+
+    .row { display: block !important; }
+    .row > [class*="col-"] { width: 100% !important; max-width: 100% !important; padding: 0 !important; }
+    .h-100 { height: auto !important; }
+    a { color: #000 !important; text-decoration: none !important; }
+}

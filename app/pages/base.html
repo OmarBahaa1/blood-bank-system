@@ -107,6 +107,14 @@
                             <span class="side-text">المخزون</span>
                         </a>
                     </li>
+                    <li>
+                        <a class="side-link {% if request.endpoint == 'reports' %}active{% endif %}"
+                           href="{{ url_for('reports') }}" title="التقارير · Reports" aria-label="التقارير"
+                           {% if request.endpoint == 'reports' %}aria-current="page"{% endif %}>
+                            <span class="side-icon"><i data-lucide="chart-column"></i></span>
+                            <span class="side-text">التقارير</span>
+                        </a>
+                    </li>
                     {% endif %}
 
                     {% if session.get('role') in ['Admin', 'Lab_Tech'] %}
